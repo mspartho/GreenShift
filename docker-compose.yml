@@ -1,0 +1,11 @@
+# Local development only. Start with:  docker compose up --build
+services:
+  mock-api:
+    build: ./mock-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./mock-api:/app            # edit main.py and the server reloads
+    environment:
+      - WATCHFILES_FORCE_POLLING=true   # needed for reload on Windows
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
