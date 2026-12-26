@@ -7,6 +7,12 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Compress text files: the JavaScript bundle drops from ~663 KB to ~190 KB
+    gzip on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
     # Health check for Kubernetes and the Google Cloud load balancer
     location = /healthz {
         access_log off;
