@@ -1,0 +1,13 @@
+# One Google Cloud HTTP load balancer in front of the dashboard (one forwarding rule = lowest price).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: greenshift
+  annotations:
+    kubernetes.io/ingress.class: gce
+spec:
+  defaultBackend:
+    service:
+      name: frontend
+      port:
+        number: 80
