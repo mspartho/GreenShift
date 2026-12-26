@@ -42,7 +42,8 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: api                        # the frontend's Nginx forwards /api to http://api:8000
+  name: api
+  labels: { app: api }             # the Prometheus ServiceMonitor finds the API by this label
 spec:
   selector: { app: api }
   ports:
