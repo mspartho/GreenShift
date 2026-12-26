@@ -46,7 +46,8 @@ metadata:
 spec:
   selector: { app: api }
   ports:
-    - port: 8000
+    - name: http                   # Prometheus finds /metrics through this port name
+      port: 8000
       targetPort: 8000
 ---
 apiVersion: autoscaling/v2

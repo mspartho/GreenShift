@@ -1,0 +1,52 @@
+# Settings for the kube-prometheus-stack Helm chart (Prometheus + Grafana),
+# trimmed so it fits on two small Spot nodes. Installed by scripts/start.ps1.
+
+alertmanager:
+  enabled: false          # no alert e-mails needed for this project
+
+# GKE manages these control-plane parts itself, so they cannot be scraped
+kubeEtcd: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy: { enabled: false }
+coreDns: { enabled: false }
+kubeDns: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    retention: 12h                                # keep data only for the session
+    scrapeInterval: 15s
+    serviceMonitorSelectorNilUsesHelmValues: false  # also read our own ServiceMonitors
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1Gi }
+
+grafana:
+  persistence:
+    enabled: false        # dashboards come from files, so no disk is needed
+  defaultDashboardsTimezone: browser
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  sidecar:
+    dashboards:
+      enabled: true       # loads our GreenShift dashboard from a ConfigMap
+    datasources:
+      alertmanager:
+        enabled: false    # Alertmanager is switched off above
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }

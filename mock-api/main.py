@@ -13,9 +13,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="GreenShift API (mock)", version="0.1.0")
+
+# Prometheus metrics (request count, latency) at /metrics.
+# Only reachable inside the cluster: Nginx forwards /api/... and nothing else.
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 # The five Google Cloud regions from the proposal (numbers are made up).
 # base = typical intensity (gCO2/kWh); wind = how much it swings with the weather.
