@@ -1,0 +1,17 @@
+# Apply everything with:  kubectl apply -k k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: greenshift
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - api.yaml
+  - frontend.yaml
+  - ingress.yaml
+images:
+  - name: frontend
+    newName: europe-north1-docker.pkg.dev/greenshift-pg6-123456/greenshift/frontend
+    newTag: v1
+  - name: api
+    newName: europe-north1-docker.pkg.dev/greenshift-pg6-123456/greenshift/api
+    newTag: v1
