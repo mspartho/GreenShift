@@ -67,3 +67,10 @@ def test_stats_add_up():
     assert s["total_jobs"] == len(client.get("/api/jobs").json())
     diff = s["total_baseline_g"] - s["total_emissions_g"]
     assert abs(diff - s["total_co2_saved_g"]) <= 0.02  # allow for rounding
+
+
+def test_metrics_endpoint_for_prometheus():
+    client.get("/api/health")
+    text = client.get("/metrics").text
+    assert "http_requests_total" in text
+    assert "http_request_duration_seconds_bucket" in text
