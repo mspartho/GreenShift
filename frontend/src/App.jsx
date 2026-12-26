@@ -43,7 +43,7 @@ export default function App() {
           <img src="/leaf.svg" alt="" width="36" height="36" />
           <div>
             <h1>GreenShift</h1>
-            <p>Carbon-aware workload scheduler on Google Kubernetes Engine</p>
+            <p>Carbon-aware workload scheduler on Google Kubernetes Engine · deployed by GitHub Actions</p>
           </div>
         </div>
         <span className={`status ${online ? 'ok' : online === false ? 'down' : ''}`}>
