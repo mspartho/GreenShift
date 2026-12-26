@@ -1,0 +1,119 @@
+# Continuous Delivery: runs when a pull request is merged into main.
+# 1. Signs in to Google Cloud with Workload Identity Federation (no stored keys)
+# 2. Builds both images, tags them with the commit ID, pushes them to Artifact Registry
+# 3. If the cluster is running: deploys, checks it works, and rolls back automatically if not
+# Manual rollback: Actions > Deploy > Run workflow, and enter an older image tag.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to deploy (leave empty to build the current commit). Use an older tag to roll back."
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # needed for keyless sign-in to Google Cloud
+
+env:
+  PROJECT_ID: greenshift-pg6-123456
+  REGION: europe-north1
+  ZONE: europe-north1-b
+  CLUSTER: greenshift
+  REGISTRY: europe-north1-docker.pkg.dev/greenshift-pg6-123456/greenshift
+  WIF_PROVIDER: projects/587954756764/locations/global/workloadIdentityPools/github/providers/github-oidc
+  DEPLOYER_SA: github-deployer@greenshift-pg6-123456.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    name: Build, push and deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose image tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "value=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign in to Google Cloud (keyless)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push images
+        if: steps.tag.outputs.build == 'true'
+        run: |
+          gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+          TAG=${{ steps.tag.outputs.value }}
+          docker build -t $REGISTRY/frontend:$TAG -t $REGISTRY/frontend:main ./frontend
+          docker build -t $REGISTRY/api:$TAG -t $REGISTRY/api:main ./mock-api
+          docker push --all-tags $REGISTRY/frontend
+          docker push --all-tags $REGISTRY/api
+
+      - name: Is the cluster running?
+        id: cluster
+        run: |
+          if gcloud container clusters describe $CLUSTER --zone $ZONE --project $PROJECT_ID >/dev/null 2>&1; then
+            echo "running=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "running=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cluster is off - images were pushed; they will be deployed by scripts/start.ps1 next session."
+          fi
+
+      - name: Connect to GKE
+        if: steps.cluster.outputs.running == 'true'
+        uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.ZONE }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Deploy
+        id: deploy
+        if: steps.cluster.outputs.running == 'true'
+        run: |
+          TAG=${{ steps.tag.outputs.value }}
+          sed -i "s/newTag: main/newTag: $TAG/" k8s/kustomization.yaml
+          kubectl apply -k k8s
+          kubectl annotate deployment/frontend deployment/api -n greenshift \
+            kubernetes.io/change-cause="GitHub Actions: deploy $TAG (${GITHUB_SHA::7})" --overwrite
+          kubectl rollout status deployment/frontend -n greenshift --timeout=180s
+          kubectl rollout status deployment/api -n greenshift --timeout=180s
+
+      - name: Smoke test (dashboard and API through Nginx)
+        if: steps.cluster.outputs.running == 'true'
+        run: |
+          kubectl exec -n greenshift deploy/frontend -- wget -qO- http://127.0.0.1:8080/healthz
+          kubectl exec -n greenshift deploy/frontend -- wget -qO- http://127.0.0.1:8080/api/health
+
+      - name: Roll back automatically if the deploy or smoke test failed
+        if: failure() && steps.cluster.outputs.running == 'true' && steps.deploy.outcome != 'skipped'
+        run: |
+          kubectl rollout undo deployment/frontend -n greenshift
+          kubectl rollout undo deployment/api -n greenshift
+          echo "::error::Deploy failed - rolled back to the previous version."
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Deploy summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image tag: \`${{ steps.tag.outputs.value }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cluster running: ${{ steps.cluster.outputs.running }}" >> "$GITHUB_STEP_SUMMARY"

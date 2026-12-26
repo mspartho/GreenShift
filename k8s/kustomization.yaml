@@ -11,7 +11,7 @@ resources:
 images:
   - name: frontend
     newName: europe-north1-docker.pkg.dev/greenshift-pg6-123456/greenshift/frontend
-    newTag: v1
+    newTag: main
   - name: api
     newName: europe-north1-docker.pkg.dev/greenshift-pg6-123456/greenshift/api
-    newTag: v1
+    newTag: main
